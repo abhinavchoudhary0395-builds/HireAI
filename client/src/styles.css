@@ -1,0 +1,12 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px}
+
+/* Phase 8: consistent keyboard, form and motion behavior across the product. */
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{outline:3px solid rgb(99 102 241 / .75);outline-offset:2px}
+:where(button,a){-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:not-allowed}
+input,select,textarea{max-width:100%}
+::selection{background:rgb(199 210 254 / .8);color:#1e1b4b}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

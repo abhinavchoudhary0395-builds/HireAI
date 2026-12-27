@@ -1,0 +1,325 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+ provider = "postgresql"
+ url = env("DATABASE_URL")
+}
+enum UserRole {
+  CANDIDATE
+  RECRUITER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING
+}
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  EXPIRED
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+}
+
+enum WorkplaceType {
+  ONSITE
+  HYBRID
+  REMOTE
+}
+
+enum ApplicationStatus {
+  APPLIED
+  UNDER_REVIEW
+  SHORTLISTED
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  SELECTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum InterviewType {
+  ONLINE
+  IN_PERSON
+  TECHNICAL
+  HR
+  MANAGERIAL
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+model User {
+ id String @id @default(uuid()) @db.Uuid
+ email String @unique
+ passwordHash String
+ role UserRole
+ status UserStatus @default(ACTIVE)
+ candidateProfile CandidateProfile?
+ recruiterProfile RecruiterProfile?
+ notifications Notification[]
+ auditLogs AuditLog[]
+ createdJobs Job[] @relation("JobCreator")
+ statusChanges ApplicationStatusHistory[]
+ refreshTokens RefreshToken[]
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([role, status])
+}
+model CandidateProfile {
+ id String @id @default(uuid()) @db.Uuid
+ userId String @unique @db.Uuid
+ user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+ fullName String
+ phone String?
+ location String?
+ summary String? @db.Text
+ linkedinUrl String?
+ githubUrl String?
+ portfolioUrl String?
+ skills CandidateSkill[]
+ education Education[]
+ experience Experience[]
+ projects Project[]
+ resumes Resume[]
+ applications Application[]
+ matches JobMatch[]
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+}
+model RecruiterProfile {
+ id String @id @default(uuid()) @db.Uuid
+ userId String @unique @db.Uuid
+ user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+ fullName String
+ companyId String? @db.Uuid
+ company Company? @relation(fields:[companyId], references:[id])
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+}
+model Company {
+ id String @id @default(uuid()) @db.Uuid
+ name String
+ website String?
+ description String? @db.Text
+ logoUrl String?
+ verified Boolean @default(false)
+ recruiters RecruiterProfile[]
+ jobs Job[]
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([name])
+}
+model Job {
+ id String @id @default(uuid()) @db.Uuid
+ recruiterId String @db.Uuid
+ recruiter User @relation("JobCreator", fields:[recruiterId], references:[id])
+ companyId String @db.Uuid
+ company Company @relation(fields:[companyId], references:[id])
+ title String
+ description String @db.Text
+ responsibilities String[]
+ qualifications String[]
+ requiredExperienceMin Int @default(0)
+ requiredExperienceMax Int?
+ employmentType EmploymentType
+ workplaceType WorkplaceType
+ location String?
+ salaryMin Int?
+ salaryMax Int?
+ openings Int @default(1)
+ deadline DateTime?
+ status JobStatus @default(DRAFT)
+ skills JobSkill[]
+ applications Application[]
+ matches JobMatch[]
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([status, createdAt])
+ @@index([companyId])
+}
+model JobSkill {
+ id String @id @default(uuid()) @db.Uuid
+ jobId String @db.Uuid
+ job Job @relation(fields:[jobId], references:[id], onDelete:Cascade)
+ name String
+ required Boolean @default(true)
+ @@unique([jobId, name])
+}
+model CandidateSkill {
+ id String @id @default(uuid()) @db.Uuid
+ candidateId String @db.Uuid
+ candidate CandidateProfile @relation(fields:[candidateId], references:[id], onDelete:Cascade)
+ name String
+ proficiency String?
+ @@unique([candidateId, name])
+}
+model Education {
+ id String @id @default(uuid()) @db.Uuid
+ candidateId String @db.Uuid
+ candidate CandidateProfile @relation(fields:[candidateId], references:[id], onDelete:Cascade)
+ institution String
+ qualification String?
+ fieldOfStudy String?
+ startDate DateTime?
+ endDate DateTime?
+}
+model Experience {
+ id String @id @default(uuid()) @db.Uuid
+ candidateId String @db.Uuid
+ candidate CandidateProfile @relation(fields:[candidateId], references:[id], onDelete:Cascade)
+ organization String
+ title String
+ description String? @db.Text
+ startDate DateTime?
+ endDate DateTime?
+}
+model Project {
+ id String @id @default(uuid()) @db.Uuid
+ candidateId String @db.Uuid
+ candidate CandidateProfile @relation(fields:[candidateId], references:[id], onDelete:Cascade)
+ name String
+ description String? @db.Text
+ technologies String[]
+ url String?
+}
+model Resume {
+ id String @id @default(uuid()) @db.Uuid
+ candidateId String @db.Uuid
+ candidate CandidateProfile @relation(fields:[candidateId], references:[id], onDelete:Cascade)
+ storageKey String
+ originalName String
+ mimeType String
+ sizeBytes Int
+ isCurrent Boolean @default(true)
+ analysis ResumeAnalysis?
+ applications Application[]
+ createdAt DateTime @default(now())
+ @@index([candidateId, isCurrent])
+}
+model ResumeAnalysis {
+ id String @id @default(uuid()) @db.Uuid
+ resumeId String @unique @db.Uuid
+ resume Resume @relation(fields:[resumeId], references:[id], onDelete:Cascade)
+ extractedData Json
+ extractedTextHash String?
+ parserVersion String
+ reviewedAt DateTime?
+ createdAt DateTime @default(now())
+}
+model JobMatch {
+ id String @id @default(uuid()) @db.Uuid
+ candidateId String @db.Uuid
+ jobId String @db.Uuid
+ score Float
+ breakdown Json
+ evidence Json
+ modelVersion String
+ candidate CandidateProfile @relation(fields:[candidateId], references:[id], onDelete:Cascade)
+ job Job @relation(fields:[jobId], references:[id], onDelete:Cascade)
+ createdAt DateTime @default(now())
+ @@unique([candidateId, jobId])
+}
+model Application {
+ id String @id @default(uuid()) @db.Uuid
+ candidateId String @db.Uuid
+ jobId String @db.Uuid
+ resumeId String? @db.Uuid
+ resume Resume? @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+ candidate CandidateProfile @relation(fields:[candidateId], references:[id])
+ job Job @relation(fields:[jobId], references:[id])
+ status ApplicationStatus @default(APPLIED)
+ statusHistory ApplicationStatusHistory[]
+ interviews Interview[]
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([candidateId, jobId])
+ @@index([jobId, status])
+ @@index([candidateId, createdAt])
+ @@index([resumeId])
+}
+model ApplicationStatusHistory {
+ id String @id @default(uuid()) @db.Uuid
+ applicationId String @db.Uuid
+ application Application @relation(fields:[applicationId], references:[id], onDelete:Cascade)
+ changedById String @db.Uuid
+ changedBy User @relation(fields:[changedById], references:[id])
+ fromStatus ApplicationStatus?
+ toStatus ApplicationStatus
+ reason String?
+ createdAt DateTime @default(now())
+ @@index([applicationId, createdAt])
+}
+model Interview {
+ id String @id @default(uuid()) @db.Uuid
+ applicationId String @db.Uuid
+ application Application @relation(fields:[applicationId], references:[id], onDelete:Cascade)
+ scheduledAt DateTime
+ durationMinutes Int @default(60)
+ type InterviewType
+ status InterviewStatus @default(SCHEDULED)
+ meetingUrl String?
+ instructions String? @db.Text
+ feedback InterviewFeedback?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([scheduledAt])
+}
+model InterviewFeedback {
+ id String @id @default(uuid()) @db.Uuid
+ interviewId String @unique @db.Uuid
+ interview Interview @relation(fields:[interviewId], references:[id], onDelete:Cascade)
+ interviewerId String @db.Uuid
+ rating Int?
+ notes String? @db.Text
+ recommendation String?
+ createdAt DateTime @default(now())
+}
+model Notification {
+ id String @id @default(uuid()) @db.Uuid
+ userId String @db.Uuid
+ user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+ title String
+ message String @db.Text
+ readAt DateTime?
+ link String?
+ createdAt DateTime @default(now())
+ @@index([userId, readAt, createdAt])
+}
+model AuditLog {
+ id String @id @default(uuid()) @db.Uuid
+ actorId String? @db.Uuid
+ actor User? @relation(fields:[actorId], references:[id], onDelete:SetNull)
+ action String
+ entityType String
+ entityId String?
+ metadata Json?
+ ipAddress String?
+ createdAt DateTime @default(now())
+ @@index([entityType, entityId, createdAt])
+}
+
+model RefreshToken {
+ id String @id @default(uuid()) @db.Uuid
+ userId String @db.Uuid
+ user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ tokenHash String @unique
+ expiresAt DateTime
+ revokedAt DateTime?
+ replacedByHash String?
+ createdAt DateTime @default(now())
+ @@index([userId, revokedAt])
+ @@index([expiresAt])
+}

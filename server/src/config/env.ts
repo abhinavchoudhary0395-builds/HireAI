@@ -1,0 +1,4 @@
+import 'dotenv/config';
+import { z } from 'zod';
+const schema = z.object({ PORT: z.coerce.number().default(5000), CLIENT_ORIGIN: z.string().url().default('http://localhost:5173'), DATABASE_URL: z.string().min(1), AI_SERVICE_URL: z.string().url().default('http://localhost:8000'), AI_SERVICE_API_KEY: z.string().min(16).default('local-development-key'), JWT_ACCESS_SECRET: z.string().min(32), COOKIE_SECURE: z.enum(['true','false']).default('false'), COOKIE_SAME_SITE: z.enum(['lax','none','strict']).default('lax'), RESUME_STORAGE_DIR: z.string().default('./private-resumes'), MAX_RESUME_SIZE_MB: z.coerce.number().int().min(1).max(20).default(5) }).superRefine((value, ctx) => { if (value.COOKIE_SAME_SITE === 'none' && value.COOKIE_SECURE !== 'true') ctx.addIssue({ code: 'custom', path: ['COOKIE_SECURE'], message: 'COOKIE_SECURE must be true when COOKIE_SAME_SITE=none' }); });
+export const env = schema.parse(process.env);

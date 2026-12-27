@@ -1,0 +1,16 @@
+import { Router } from 'express';
+import multer from 'multer';
+import { randomUUID } from 'node:crypto';
+import { mkdir, unlink } from 'node:fs/promises';
+import path from 'node:path';
+import { fileTypeFromFile } from 'file-type';
+import { prisma } from '../config/prisma.js';
+import { env } from '../config/env.js';
+import { authenticate,authorize } from '../middleware/auth.js';
+
+export const resumesRouter=Router();resumesRouter.use(authenticate,authorize('CANDIDATE'));
+const storageRoot=path.resolve(env.RESUME_STORAGE_DIR);
+const upload=multer({dest:storageRoot,limits:{fileSize:env.MAX_RESUME_SIZE_MB*1024*1024,files:1},fileFilter:(_req,file,cb)=>{const ext=path.extname(file.originalname).toLowerCase();if(!['.pdf','.docx'].includes(ext)){cb(new Error('Only PDF and DOCX resumes are accepted'));return;}cb(null,true)}});
+resumesRouter.get('/',async(req,res,next)=>{try{const p=await prisma.candidateProfile.findUnique({where:{userId:req.auth!.userId},select:{id:true}});const resumes=await prisma.resume.findMany({where:{candidateId:p!.id},orderBy:{createdAt:'desc'},select:{id:true,originalName:true,mimeType:true,sizeBytes:true,isCurrent:true,createdAt:true}});res.json({success:true,data:{resumes}})}catch(e){next(e)}});
+resumesRouter.post('/',(req,res,next)=>{mkdir(storageRoot,{recursive:true}).then(()=>upload.single('resume')(req,res,(err)=>{if(err){res.status(400).json({success:false,error:err.message});return;}next()})).catch(next)},async(req,res,next)=>{let file=req.file;try{if(!file){res.status(400).json({success:false,error:'Choose a PDF or DOCX resume'});return;}const detected=await fileTypeFromFile(file.path);const ext=path.extname(file.originalname).toLowerCase();const valid=ext==='.pdf'?detected?.mime==='application/pdf':ext==='.docx'?detected?.mime==='application/zip':false;if(!valid){await unlink(file.path).catch(()=>{});res.status(400).json({success:false,error:'File content does not match a supported resume format'});return;}const p=await prisma.candidateProfile.findUnique({where:{userId:req.auth!.userId},select:{id:true}});if(!p){await unlink(file.path).catch(()=>{});res.status(404).json({success:false,error:'Candidate profile not found'});return;}const resume=await prisma.$transaction(async tx=>{await tx.resume.updateMany({where:{candidateId:p.id,isCurrent:true},data:{isCurrent:false}});return tx.resume.create({data:{candidateId:p.id,storageKey:path.basename(file!.path),originalName:path.basename(file!.originalname).slice(0,180),mimeType:ext==='.pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',sizeBytes:file!.size,isCurrent:true},select:{id:true,originalName:true,mimeType:true,sizeBytes:true,isCurrent:true,createdAt:true}})});res.status(201).json({success:true,data:{resume}})}catch(e){if(file)await unlink(file.path).catch(()=>{});next(e)}});
+resumesRouter.get('/:id/download',async(req,res,next)=>{try{const p=await prisma.candidateProfile.findUnique({where:{userId:req.auth!.userId},select:{id:true}});const resume=await prisma.resume.findFirst({where:{id:req.params.id,candidateId:p?.id}});if(!resume){res.status(404).json({success:false,error:'Resume not found'});return;}const filePath=path.join(storageRoot,path.basename(resume.storageKey));res.download(filePath,resume.originalName,err=>{if(err&&!res.headersSent)next(err)})}catch(e){next(e)}});
